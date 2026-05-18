@@ -1,0 +1,181 @@
+# src/main.py
+import sys
+sys.path.insert(0, "src")
+import json
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+
+from simulator.telemetry_simulator import get_telemetry_stream
+from simulator.video_simulator import get_video_stream
+from vision.object_extractor import extract_objects
+from storage.event_store import init_db, get_all_events
+from agent.context_manager import SessionContext
+from agent.agent import build_agent, run_frame
+
+console = Console()
+
+EVENT_LOG_PATH = "outputs/event_log.json"
+
+
+def save_event_log(events: list[dict]):
+    os.makedirs("outputs", exist_ok=True)
+    with open(EVENT_LOG_PATH, "w") as f:
+        json.dump(events, f, indent=2)
+
+
+def print_alert_summary():
+    alert_path = "outputs/alert_log.json"
+    if not os.path.exists(alert_path):
+        console.print("[yellow]No alerts triggered.[/yellow]")
+        return
+    with open(alert_path) as f:
+        alerts = json.load(f)
+
+    table = Table(title="Security Alerts", show_header=True, header_style="bold red")
+    table.add_column("Time", style="cyan")
+    table.add_column("Severity", style="red")
+    table.add_column("Location", style="yellow")
+    table.add_column("Message")
+
+    for alert in alerts:
+        table.add_row(
+            alert["timestamp"],
+            alert["severity"],
+            alert["location"],
+            alert["message"],
+        )
+    console.print(table)
+
+
+def qa_mode(session_context: SessionContext):
+    """Interactive Q&A about the session."""
+    from agent.agent import build_agent
+    from langchain_core.messages import SystemMessage, HumanMessage
+    agent = build_agent(session_context)
+
+    console.print(Panel(
+        "[bold cyan]Q&A Mode[/bold cyan]\nAsk questions about today's monitoring session.\nType 'exit' to quit.",
+        border_style="cyan"
+    ))
+
+    while True:
+        question = input("\nYour question: ").strip()
+        if question.lower() in ("exit", "quit", "q"):
+            break
+        if not question:
+            continue
+
+        result = agent.invoke({
+            "messages": [
+                SystemMessage(content=f"You are a drone security analyst. Use the query_events tool to answer questions about today's session.\n\nSESSION CONTEXT:\n{session_context.to_agent_context()}"),
+                HumanMessage(content=f"Answer this question using the query_events tool: {question}"),
+            ]
+        })
+        console.print(Panel(result["messages"][-1].content, border_style="green"))
+
+
+def main():
+    console.print(Panel(
+        "[bold blue]Drone Security Analyst Agent[/bold blue]\nFlytBase Assignment — Starting session...",
+        border_style="blue"
+    ))
+
+    # Init DB
+    init_db()
+    console.print("[green]✓ Database initialized[/green]")
+
+    # Init session context
+    session_context = SessionContext(window_size=5)
+
+    # Build agent (once)
+    console.print("[green]✓ Building LangChain agent...[/green]")
+    executor = build_agent(session_context)
+
+    # Process all frames
+    video_frames = list(get_video_stream())
+    telem_frames = list(get_telemetry_stream())
+
+    console.print(f"[green]✓ Loaded {len(video_frames)} video frames and {len(telem_frames)} telemetry frames[/green]")
+    console.print("\n[bold]Starting frame-by-frame analysis...[/bold]\n")
+
+    all_unique_objects = set()
+    alert_count = 0
+
+    for video_frame, telem_frame in zip(video_frames, telem_frames):
+        console.print(f"[bold cyan]── Frame {video_frame.frame_id} | {video_frame.timestamp} | {video_frame.location_label}[/bold cyan]")
+
+        # Extract structured analysis from frame description
+        analysis = extract_objects(video_frame, telem_frame)
+
+        # Collect unique objects
+        for obj in analysis.objects:
+            all_unique_objects.add(f"{obj.color or ''} {obj.type}".strip())
+
+        # Update session context
+        session_context.add_frame(analysis)
+
+        # Skip agent for empty frames to save API calls
+        if not analysis.objects and not analysis.flags:
+            console.print(f"  [dim]No objects detected. Skipping agent.[/dim]")
+            continue
+
+        # Run agent
+        try:
+            result = run_frame(executor, analysis, session_context)
+            console.print(f"  [green]Agent: {result[:200]}[/green]")
+        except Exception as e:
+            console.print(f"  [red]Agent error: {e}[/red]")
+
+    # Save event log
+    all_events = get_all_events()
+    save_event_log(all_events)
+
+    # Count alerts
+    alert_path = "outputs/alert_log.json"
+    if os.path.exists(alert_path):
+        with open(alert_path) as f:
+            alert_count = len(json.load(f))
+
+    # Generate summary via agent
+    console.print("\n[bold]Generating session summary...[/bold]")
+    try:
+        from langchain_core.messages import SystemMessage, HumanMessage
+        summary_result = executor.invoke({
+            "messages": [
+                SystemMessage(content=session_context.to_agent_context()),
+                HumanMessage(content=(
+                    f"Call generate_session_summary with: total_frames={len(video_frames)}, "
+                    f"alert_count={alert_count}, "
+                    f"unique_objects_json={json.dumps(list(all_unique_objects))}"
+                )),
+            ]
+        })
+        console.print(Panel(summary_result["messages"][-1].content, title="Daily Summary", border_style="green"))
+    except Exception as e:
+        console.print(f"[red]Summary error: {e}[/red]")
+
+    # Print alert table
+    console.print("\n")
+    print_alert_summary()
+
+    console.print(f"\n[bold green]Session complete.[/bold green]")
+    console.print(f"  Events logged: {len(all_events)}")
+    console.print(f"  Alerts triggered: {alert_count}")
+    console.print(f"  Event log: outputs/event_log.json")
+    console.print(f"  Alert log: outputs/alert_log.json")
+    console.print(f"  Daily summary: outputs/daily_summary.txt")
+
+    # Q&A mode
+    answer = input("\nEnter Q&A mode? (y/n): ").strip().lower()
+    if answer == "y":
+        qa_mode(session_context)
+
+
+if __name__ == "__main__":
+    main()

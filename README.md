@@ -73,7 +73,7 @@ source $HOME/.cargo/env
 
 ### 2. Clone and install dependencies
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/PrathaMesh3056/sentinel-agent.git
 cd drone-security-agent
 uv sync
 ```

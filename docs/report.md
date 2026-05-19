@@ -3,7 +3,7 @@
 **Candidate:** Prathamesh Patil
 **Assignment:** FlytBase AI Engineer — Take-Home Assignment
 **Date:** May 2026
-**Repository:** `https://github.com/prathameshpatil455/drone-security-agent` *(private — assignments@flytbase.com added as contributor)*
+**Repository:** `https://github.com/PrathaMesh3056/sentinel-agent.git` *(private — assignments@flytbase.com added as contributor)*
 
 ---
 

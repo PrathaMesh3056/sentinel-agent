@@ -62,7 +62,7 @@ vision/
   object_extractor.py      → Gemini API call, JSON parse, flag augmentation
 
 agent/
-  agent.py                 → LangChain ReAct agent (Gemini 3.1 Flash Lite)
+  agent.py                 → LangGraph ReAct agent (Gemini 3.1 Flash Lite)
   context_manager.py       → Rolling window of last 5 frames
   tools.py                 → 4 tools the agent can call
 
@@ -84,7 +84,7 @@ The data flow per frame:
 3. Llama 4 Scout analyses the actual pixels and returns structured JSON —
    object type, color, detail, activity sentence, concern level, flags
 4. `main.py` passes the FrameAnalysis to SessionContext to update rolling state
-5. If objects or flags are present, the LangChain agent is invoked
+5. If objects or flags are present, the LangGraph agent is invoked
 6. The agent calls `log_security_event` (writes to SQLite, evaluates alerts)
    and `check_alert_rules` if flags are set
 7. Fired alerts are appended to `outputs/alert_log.json`
@@ -124,7 +124,7 @@ All of these are answered correctly by FTS5 keyword search. SQLite FTS5 is built
 
 ChromaDB would be the right choice if the system needed to answer questions like *"find frames similar in description to the hooded individual at the side entrance"* — i.e., semantic recall by meaning rather than keywords. That is a real future improvement.
 
-### 3.3 LangChain ReAct agent instead of a simple sequential chain
+### 3.3 LangGraph ReAct agent instead of a simple sequential chain
 
 A simple chain would look like:
 ```
@@ -141,7 +141,7 @@ This works for a fixed, linear sequence. The problem is that the agent's behavio
 
 A ReAct agent handles all of these cases with the same code. The model reads the task, decides which tools to call and in what order, and executes them. A simple chain would require separate conditional logic for each case, which gets messy quickly.
 
-LangChain's `create_react_agent` was used with `AgentExecutor` for the ReAct loop, giving the agent full control over which tools to call per frame.
+LangGraph's `create_react_agent` (from `langgraph.prebuilt`) was used — it is the current standard for agentic tool-calling loops in the LangChain ecosystem and gives the agent full control over which tools to call per frame.
 
 ---
 

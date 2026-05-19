@@ -51,7 +51,7 @@ src/
 │   ├── object_extractor.py    ← Gemini: raw tag → structured analysis (fallback)
 │   └── video_processor.py     ← OpenCV + Groq Llama 4 Scout vision (video mode)
 ├── agent/
-│   ├── agent.py               ← LangChain ReAct agent (Gemini 3.1 Flash Lite)
+│   ├── agent.py               ← LangGraph ReAct agent (Gemini 3.1 Flash Lite)
 │   ├── context_manager.py     ← Rolling session memory (last 5 frames)
 │   └── tools.py               ← 4 agent tools: log, alert, query, summarize
 ├── storage/
@@ -227,7 +227,7 @@ and Q&A since vision is handled separately by Groq.
 Zero external dependencies. Built into Python's sqlite3. Direct LIKE queries
 on objects_json handle color/type searches reliably without embedding overhead.
 
-**Why LangChain ReAct over a simple chain?**
+**Why LangGraph ReAct over a simple chain?**
 Agent adapts per frame — skips empty frames, calls multiple tools on complex
 frames, switches to Q&A mode. A fixed chain can't handle this variability.
 

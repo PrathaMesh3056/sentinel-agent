@@ -114,7 +114,7 @@ All of these are answered correctly by FTS5 keyword search. SQLite FTS5 is built
 
 ChromaDB would be the right choice if the system needed to answer questions like *"find frames similar in description to the hooded individual at the side entrance"* — i.e., semantic recall by meaning rather than keywords. That is a real future improvement.
 
-### 3.3 LangGraph ReAct agent instead of a simple sequential chain
+### 3.3 LangChain ReAct agent instead of a simple sequential chain
 
 A simple chain would look like:
 ```
@@ -131,7 +131,7 @@ This works for a fixed, linear sequence. The problem is that the agent's behavio
 
 A ReAct agent handles all of these cases with the same code. The model reads the task, decides which tools to call and in what order, and executes them. A simple chain would require separate conditional logic for each case, which gets messy quickly.
 
-LangGraph's `create_react_agent` (prebuilt) was used rather than LangChain's now-deprecated `AgentExecutor`. LangGraph is the current standard for agentic loops in the LangChain ecosystem.
+LangChain's `create_react_agent` (prebuilt) was used rather than LangChain's now-deprecated `AgentExecutor`. LangChain is the current standard for agentic loops in the LangChain ecosystem.
 
 ---
 
@@ -139,8 +139,9 @@ LangGraph's `create_react_agent` (prebuilt) was used rather than LangChain's now
 
 | Tool | How it was used |
 |---|---|
-| Claude (Anthropic) | Initial architecture design, all code generation, prompt engineering, debugging, this report |
-| Gemini 3.1 Flash Lite | Runtime — object extraction from raw sensor tags, ReAct agent reasoning, Q&A answers |
+| Claude (Anthropic) | Architecture design, all code generation, prompt engineering, debugging, this report |
+| Groq Llama 4 Scout | Vision model — analyses real video frames, extracts object colors and types |
+| Gemini 3.1 Flash Lite | Agent reasoning, text simulation fallback, Q&A |
 | Google AI Studio | API key generation, rate limit monitoring |
 
 Claude wrote all the code in this project. I directed the architecture decisions, reviewed every file, debugged errors as they appeared (LangChain version changes, deprecated Google SDK, rate limit model selection), and iterated the design based on actual run output.
@@ -244,6 +245,8 @@ Tests do not call any LLM API. The alert engine and storage layer are fully test
 ---
 
 ## 7. What I Would Improve With More Time
+
+**Alert deduplication** — the current run fires multiple alerts for the same event across consecutive frames. A cooldown per rule per location (suppress same rule for same location for 5 minutes) would reduce noise significantly.
 
 **Real video input.** The biggest gap is using actual image frames instead of sensor tags. The path is: OpenCV reads frames from an RTSP stream → YOLOv8 detects objects with bounding boxes → a vision-language model (Gemini Vision or a local BLIP-2 on GPU) generates the scene description → the rest of the pipeline is unchanged.
 

@@ -1,7 +1,32 @@
+# Environment
 .env
 __pycache__/
 *.pyc
+*.pyo
 .venv/
+venv/
+
+# Runtime outputs (generated at run time)
 outputs/*.json
 outputs/*.txt
-*.db
+outputs/*.db
+outputs/
+
+# Video file (too large for GitHub)
+data/*.mp4
+data/*.avi
+data/*.mov
+data/*.mkv
+
+# Debug scripts
+check_db.py
+debug_white.py
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp

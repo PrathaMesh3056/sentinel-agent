@@ -1,202 +1,250 @@
 # Drone Security Analyst Agent
 
-A drone monitoring system built for the FlytBase AI Engineer Assignment.
-It simulates a drone patrol from 23:00 to 06:00 across five zones — main gate,
-garage, parking lot, side entrance, and perimeter — and uses an LLM to analyse
-each frame, log events, fire alerts, and answer follow-up questions.
+AI-powered drone monitoring system that processes real video frames and telemetry
+to detect security events, generate real-time alerts, and provide a queryable
+event history with natural language Q&A.
+
+Built for the FlytBase AI Engineer Assignment.
 
 ---
 
-## What it actually does
+## How It Works
 
-The drone flies 25 frames across one night patrol. For each frame the system:
+```
+Real MP4 Video (drone/CCTV footage)
+  ↓ OpenCV extracts 15 evenly spaced frames
+  ↓ Each frame → Groq Llama 4 Scout (vision model)
+  ↓ Llama 4 Scout analyses actual pixels → structured JSON
+    (object type, color, detail, activity, flags, concern level)
+        ↓
+  Gemini 3.1 Flash Lite — LangChain ReAct Agent
+  reasons about each frame, calls tools:
+    → log_security_event   (writes to SQLite)
+    → check_alert_rules    (fires alerts if rules met)
+    → query_events         (queries frame history)
+    → generate_session_summary (end-of-session digest)
+        ↓
+  SQLite FTS5 stores all events
+  Queryable by object, color, time, location, or free text
+        ↓
+  Outputs: event_log.json, alert_log.json, daily_summary.txt
+        ↓
+  Interactive Q&A mode — ask natural language questions
+  about what happened during the patrol
+```
 
-1. **Reads a raw sensor tag** — a 3–6 word hint like `"person standing still, not moving"`. This is all the simulator provides.
-2. **Sends it to Gemini** — the model generates the full analysis: object type, inferred detail, a plain-English activity sentence, security concern level, and applicable flags.
-3. **Runs a LangChain/LangGraph agent** — the agent calls tools to log the event to SQLite and check alert rules.
-4. **Fires alerts** based on 6 rules (loitering, midnight intrusion, unknown individual, etc.).
-5. **Stores everything** in a SQLite database with FTS5 full-text search.
-
-After all 25 frames, the agent generates a daily summary and enters an interactive Q&A mode where you can query the event history in plain English.
+**Fallback:** If no MP4 is provided, the system falls back to text simulation
+mode (25 raw sensor tags → Gemini generates full analysis).
 
 ---
 
-## Verified run results
-
-From the last complete run on 2026-05-19:
+## Architecture
 
 ```
-Events logged:   31
-Alerts fired:    29
-Frames total:    25
-```
-
-Sample of what Gemini actually generated from a raw sensor tag:
-
-```
-Sensor tag:   "person standing still, not moving"
-Timestamp:    00:01
-Location:     main gate
-
-Gemini output:
-  objects:  person — "individual wearing neutral-toned outer clothing standing motionless"
-  activity: "An unidentified person is remaining stationary at the main gate,
-             potentially observing site access points."
-  concern:  medium
-  flags:    after_hours, loitering
-```
-
-Sample alerts fired:
-
-```
-00:01  CRITICAL  main gate     Midnight activity detected near main gate at 00:01
-00:01  HIGH      main gate     Person detected after hours at main gate at 00:01
-00:30  CRITICAL  side entrance Unidentified individual near side entrance at 00:30
-00:15  MEDIUM    parking lot   Vehicle has appeared multiple times today near parking lot
-```
-
----
-
-## Project layout
-
-```
-FlytBase/
-├── src/
-│   ├── models.py                    Pydantic data models (shared across all modules)
-│   ├── main.py                      Entry point — runs the full pipeline
-│   ├── simulator/
-│   │   ├── telemetry_simulator.py   25 GPS/altitude/timestamp frames
-│   │   └── video_simulator.py       25 raw sensor tags (no pre-written descriptions)
-│   ├── vision/
-│   │   └── object_extractor.py      Calls Gemini, parses JSON, applies after_hours flag
-│   ├── agent/
-│   │   ├── agent.py                 LangGraph ReAct agent (Gemini 3.1 Flash Lite)
-│   │   ├── context_manager.py       Keeps last 5 frames + vehicle appearance counts
-│   │   └── tools.py                 4 tools: log_event, check_alerts, query_events, summary
-│   ├── storage/
-│   │   ├── event_store.py           SQLite schema + FTS5 virtual table
-│   │   └── frame_index.py           Query by object / time range / location / free text
-│   └── alerts/
-│       └── alert_engine.py          6 rule-based alert definitions
-├── tests/
-│   ├── conftest.py                  Shared fixtures
-│   ├── test_simulator.py            5 tests
-│   ├── test_alerts.py               5 tests
-│   └── test_storage.py              3 tests
-├── outputs/                         Created at runtime
-│   ├── events.db                    SQLite database
-│   ├── event_log.json               All events as JSON
-│   ├── alert_log.json               Fired alerts as JSON
-│   └── daily_summary.txt            Plain-English session summary
-├── .env                             Your GEMINI_API_KEY goes here
-├── .env.example
-└── pyproject.toml
+src/
+├── models.py                  ← Shared Pydantic data models
+├── main.py                    ← Pipeline orchestrator + Q&A mode
+├── simulator/
+│   ├── telemetry_simulator.py ← 25-frame GPS/altitude/location stream
+│   └── video_simulator.py     ← 25-frame raw sensor tags (fallback mode)
+├── vision/
+│   ├── object_extractor.py    ← Gemini: raw tag → structured analysis (fallback)
+│   └── video_processor.py     ← OpenCV + Groq Llama 4 Scout vision (video mode)
+├── agent/
+│   ├── agent.py               ← LangChain ReAct agent (Gemini 3.1 Flash Lite)
+│   ├── context_manager.py     ← Rolling session memory (last 5 frames)
+│   └── tools.py               ← 4 agent tools: log, alert, query, summarize
+├── storage/
+│   ├── event_store.py         ← SQLite schema + event persistence
+│   └── frame_index.py         ← Query by object/color/time/location/free text
+└── alerts/
+    └── alert_engine.py        ← 6-rule deterministic alert engine
 ```
 
 ---
 
 ## Setup
 
-**Requirements:** Python 3.11+, uv
-
+### 1. Install uv
 ```bash
-# Install uv if you don't have it
-winget install astral-sh.uv          # Windows
-curl -LsSf https://astral.sh/uv/install.sh | sh  # Mac/Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source $HOME/.cargo/env
+```
 
-# Install dependencies
-cd FlytBase
+### 2. Clone and install dependencies
+```bash
+git clone <your-repo-url>
+cd drone-security-agent
 uv sync
 ```
 
-Get a free Gemini API key at https://aistudio.google.com/app/apikey — no billing required.
-
+### 3. Configure API keys
 ```bash
-# Add your key to .env
-GEMINI_API_KEY=AIzaSy...your-key-here
+cp .env.example .env
 ```
+
+Edit `.env` and add your keys:
+```
+GEMINI_API_KEY=your-gemini-key-here
+GROQ_API_KEY=your-groq-key-here
+USE_VIDEO=false
+VIDEO_PATH=data/security_footage.mp4
+```
+
+**Get free API keys:**
+- Gemini: https://aistudio.google.com/app/apikey
+- Groq: https://console.groq.com/keys
+
+### 4. Add a video file (optional but recommended)
+Place any MP4 security/drone footage at `data/security_footage.mp4` then set
+`USE_VIDEO=true` in `.env`.
+
+Free CCTV sample videos: https://www.pexels.com/search/videos/security+camera/
 
 ---
 
-## Running
+## Run
 
 ```bash
-# Run tests first
-uv run pytest tests/ -v
-# Expected: 13 passed
-
-# Run the agent
+# Full session (video or text simulation based on USE_VIDEO in .env)
 uv run python src/main.py
-```
 
-The session takes 5–10 minutes. Most of that is the 15 RPM rate limit on the free Gemini tier.
-After the session ends, type `y` to enter Q&A mode.
-
-```
-Your question: when was the person loitering
-Your question: what vehicles appeared more than once
-Your question: what happened at the side entrance
-Type 'exit' to quit.
+# Q&A only (uses events from previous run stored in SQLite)
+uv run python src/main.py --qa
 ```
 
 ---
 
-## Alert rules
+## Test
 
-| Rule ID | Severity | Fires when |
+```bash
+uv run pytest tests/ -v
+# Expected: 16 passed
+```
+
+---
+
+## Sample Output
+
+**Vision analysis — Groq Llama 4 Scout sees actual video frame:**
+```json
+{
+  "frame_id": 1,
+  "timestamp": "23:28",
+  "location_label": "garage",
+  "objects": [
+    {"type": "vehicle", "color": "white", "detail": "sedan", "count": 1},
+    {"type": "vehicle", "color": "black", "detail": "SUV", "count": 1},
+    {"type": "vehicle", "color": "silver", "detail": "SUV", "count": 1}
+  ],
+  "activity": "Vehicles are parked in a garage with no people or movement observed.",
+  "security_concern_level": "low",
+  "flags": ["after_hours"]
+}
+```
+
+**Alert fired:**
+```
+[CRITICAL] 00:01 | Midnight activity detected near main gate at 00:01
+[HIGH]     23:30 | Person detected after hours at main gate at 23:30
+[MEDIUM]   23:28 | Suspicious vehicle activity at garage at 23:28
+```
+
+**Q&A query:**
+```
+Your question: white car
+→ Found 13 matching events:
+  Frame 0 | 23:00 | main gate    | white vehicle parked in designated spot
+  Frame 1 | 23:28 | garage       | white sedan, white hatchback
+  Frame 2 | 23:56 | parking lot  | white sedan, white sedan
+  Frame 5 | 23:30 | main gate    | white commercial utility van
+  ...
+```
+
+---
+
+## Alert Rules (6 rules)
+
+| Rule | Severity | Trigger |
 |---|---|---|
-| `midnight_intrusion` | CRITICAL | Any object detected between 00:00 and 03:59 |
-| `unknown_individual` | CRITICAL | Flag `unknown_individual` is set |
-| `loitering` | HIGH | Flag `loitering` is set |
-| `after_hours_person` | HIGH | Person detected between 22:00 and 05:59 |
-| `repeated_vehicle` | MEDIUM | Vehicle with flag `repeated_appearance` |
-| `after_hours_vehicle` | MEDIUM | Vehicle after hours with concern level high/critical |
+| midnight_intrusion | CRITICAL | Any object detected between 00:00–03:59 |
+| unknown_individual | CRITICAL | Flag: unknown_individual |
+| loitering | HIGH | Flag: loitering |
+| after_hours_person | HIGH | Person detected between 22:00–05:59 |
+| repeated_vehicle | MEDIUM | Vehicle with repeated_appearance flag |
+| after_hours_vehicle | MEDIUM | Suspicious vehicle after hours |
 
 ---
 
-## Tools the agent can call
+## Modes
 
-| Tool | What it does |
+| Mode | Vision model | When used |
+|---|---|---|
+| Video mode | Groq Llama 4 Scout (real image analysis) | USE_VIDEO=true + MP4 present |
+| Text simulation | Gemini 3.1 Flash Lite (text inference) | USE_VIDEO=false or no MP4 |
+
+Both modes produce identical `FrameAnalysis` objects — the agent, alerts,
+and storage layer are unaware of which mode is running.
+
+---
+
+## AI Tools Used
+
+| Tool | Role |
 |---|---|
-| `log_security_event` | Writes the frame analysis to SQLite, evaluates alert rules |
-| `check_alert_rules` | Returns which alert rules fire for given flags/objects |
-| `query_events` | Searches the event store by object, time, location, or free text |
-| `generate_session_summary` | Writes `daily_summary.txt`, returns a summary sentence |
+| Claude | Architecture, all code generation, prompt engineering, debugging |
+| Groq Llama 4 Scout | Vision — analyses real video frames, extracts objects + colors |
+| Gemini 3.1 Flash Lite | Agent reasoning, text simulation, Q&A |
+| LangChain | ReAct agent framework |
+| SQLite FTS5 | Frame indexing and natural language querying |
 
 ---
 
-## Tech stack
+## Design Decisions
 
-| Component | What's used |
-|---|---|
-| LLM (extraction) | Gemini 3.1 Flash Lite via `google.genai` SDK |
-| LLM (agent) | Gemini 3.1 Flash Lite via `langchain-google-genai` |
-| Agent framework | LangGraph `create_react_agent` (prebuilt) |
-| Database | SQLite with FTS5 virtual table |
-| Data models | Pydantic v2 |
-| CLI output | Rich |
-| Package manager | uv |
-| Tests | pytest, 13 cases, no mocking of LLM |
+**Why Groq Llama 4 Scout for vision?**
+Free tier with 14,400 RPD. Supports real image input via base64. Replaced the
+deprecated LLaVA model. Produces accurate color and object detection from
+top-down drone/CCTV angles.
 
-**Why Gemini 3.1 Flash Lite?**
-It's the only free-tier Gemini model with 500 requests/day. Every other free model caps at 20 RPD, which isn't enough for a 25-frame session with agent calls on top.
+**Why Gemini 3.1 Flash Lite for agent reasoning?**
+500 RPD free tier. Text-only but sufficient for agent reasoning, tool calling,
+and Q&A since vision is handled separately by Groq.
 
-**Why raw sensor tags in the simulator?**
-The point is to make the LLM do real work. If the simulator already says "Blue Ford F150 pickup truck parked near garage entrance", the LLM is just re-reading text. With "large pickup truck parked", the model has to infer colour, make, concern level, activity, and flags on its own.
+**Why SQLite FTS5 over ChromaDB?**
+Zero external dependencies. Built into Python's sqlite3. Direct LIKE queries
+on objects_json handle color/type searches reliably without embedding overhead.
 
-**Why SQLite FTS5 instead of a vector database?**
-Zero setup. FTS5 is built into Python's `sqlite3` module. The Q&A queries (by object, time, location, free text) all work well with keyword search. ChromaDB would be useful if the queries needed semantic similarity — that's a future improvement.
-
-**Why LangGraph instead of a simple loop?**
-Each frame needs multi-step reasoning: log the event, then separately evaluate alert rules, optionally query history for context. LangGraph handles the tool call loop cleanly without custom orchestration code.
+**Why LangChain ReAct over a simple chain?**
+Agent adapts per frame — skips empty frames, calls multiple tools on complex
+frames, switches to Q&A mode. A fixed chain can't handle this variability.
 
 ---
 
-## What a production version would add
+## What I Would Improve With More Time
 
-- Real video input via OpenCV + RTSP stream
-- YOLOv8 or a vision-language model on actual frames instead of sensor tags
-- Redis pub/sub so alerts stream to a dashboard in real time
-- ChromaDB for semantic memory across sessions
-- Whisper for audio events (breaking glass, shouting)
-- Docker container so it runs anywhere in one command
+- Real RTSP stream ingestion via OpenCV instead of pre-recorded MP4
+- YOLOv8 bounding boxes before VLM for precise object localisation
+- Alert deduplication (cooldown per rule per location)
+- ChromaDB semantic layer for similarity-based queries
+- Redis pub/sub for real-time alert streaming to a dashboard
+- Whisper audio anomaly detection
+- Docker container for one-command deployment
+
+---
+
+## Repository Structure
+
+```
+drone-security-agent/
+├── src/                   Application source code
+├── tests/                 16 pytest tests
+├── data/                  Place security_footage.mp4 here
+├── outputs/               Runtime-generated (gitignored)
+├── docs/
+│   ├── report.md          Technical report
+│   └── architecture_diagram.png
+├── .env.example           API key template
+├── pyproject.toml         Dependencies
+└── README.md              This file
+```

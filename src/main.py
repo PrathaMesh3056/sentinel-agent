@@ -212,7 +212,7 @@ def main():
                 "messages": [
                     SystemMessage(content=session_context.to_agent_context()),
                     HumanMessage(content=(
-                        f"Call generate_session_summary with: total_frames={len(video_frames)}, "
+                        f"Call generate_session_summary with: total_frames={len(analyses)}, "
                         f"alert_count={alert_count}, "
                         f"unique_objects_json={json.dumps(list(all_unique_objects))}"
                     )),

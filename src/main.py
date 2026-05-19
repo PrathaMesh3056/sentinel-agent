@@ -106,32 +106,27 @@ def qa_mode(session_context: SessionContext):
                         all_rows.append(row)
                         seen_ids.add(row["id"])
 
-        if not all_rows:
-            console.print(Panel(
-                f"No events found matching '{question}' in today's session.",
-                border_style="yellow"
-            ))
-            continue
-
         # Build a direct human-readable answer using the LLM
         from langchain_google_genai import ChatGoogleGenerativeAI
         from langchain_core.messages import SystemMessage, HumanMessage
         
-        context_lines = []
-        for row in all_rows[:15]:  # cap at 15 results
-            objects = json.loads(row.get("objects_json", "[]"))
-            obj_str = ", ".join(
-                f"{o.get('color') or ''} {o.get('detail') or ''} {o.get('type','')}".strip()
-                for o in objects
-            ) or "no objects"
-            flags = json.loads(row.get("flags_json", "[]"))
-            flag_str = f" [{', '.join(flags)}]" if flags else ""
-            context_lines.append(
-                f"Frame {row['frame_id']} | Time: {row['timestamp']} | "
-                f"Location: {row['location_label']} | Objects: {obj_str}{flag_str} | Activity: {row.get('activity', '')}"
-            )
-
-        context_str = "\n".join(context_lines)
+        if not all_rows:
+            context_str = "No events matched the specific keywords in your query. The logs do not contain those exact terms."
+        else:
+            context_lines = []
+            for row in all_rows[:15]:  # cap at 15 results
+                objects = json.loads(row.get("objects_json", "[]"))
+                obj_str = ", ".join(
+                    f"{o.get('color') or ''} {o.get('detail') or ''} {o.get('type','')}".strip()
+                    for o in objects
+                ) or "no objects"
+                flags = json.loads(row.get("flags_json", "[]"))
+                flag_str = f" [{', '.join(flags)}]" if flags else ""
+                context_lines.append(
+                    f"Frame {row['frame_id']} | Time: {row['timestamp']} | "
+                    f"Location: {row['location_label']} | Objects: {obj_str}{flag_str} | Activity: {row.get('activity', '')}"
+                )
+            context_str = "\n".join(context_lines)
         
         llm = ChatGoogleGenerativeAI(
             model="gemini-3.1-flash-lite",

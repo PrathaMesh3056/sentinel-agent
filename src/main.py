@@ -56,12 +56,8 @@ def print_alert_summary():
 
 
 def qa_mode(session_context: SessionContext):
-    """Interactive Q&A about the session."""
-    from agent.agent import build_agent
-    from langchain_core.messages import SystemMessage, HumanMessage
-    from storage.frame_index import query_natural, format_results
-
-    agent = build_agent(session_context)
+    import json
+    from storage.frame_index import query_natural, query_by_object, query_by_location, format_results
 
     console.print(Panel(
         "[bold cyan]Q&A Mode[/bold cyan]\nAsk questions about today's monitoring session.\nType 'exit' to quit.",
@@ -75,35 +71,49 @@ def qa_mode(session_context: SessionContext):
         if not question:
             continue
 
-        # Pre-fetch relevant events and inject into the question
-        # so the agent has real data to answer from
-        rows = query_natural(question)
-        if not rows:
-            rows = query_natural(question.split()[0] if question.split() else question)
+        # Search database directly using all keywords from the question
+        all_rows = []
+        seen_ids = set()
 
-        context_data = format_results(rows) if rows else "No matching events found in index."
+        # Search with full question
+        for row in query_natural(question):
+            if row["id"] not in seen_ids:
+                all_rows.append(row)
+                seen_ids.add(row["id"])
 
-        enriched_input = (
-            f"The user asks: '{question}'\n\n"
-            f"Here are the relevant events from the database that match this query:\n"
-            f"{context_data}\n\n"
-            f"Answer the user's question based on these events. "
-            f"If the events show nothing relevant, say so honestly and suggest what was detected instead."
-        )
+        # Also search each individual word (catches "white", "car", "person" etc)
+        for word in question.lower().split():
+            if len(word) > 3:  # skip short words like "any", "was", "the"
+                for row in query_natural(word):
+                    if row["id"] not in seen_ids:
+                        all_rows.append(row)
+                        seen_ids.add(row["id"])
 
-        result = agent.invoke({
-            "messages": [
-                SystemMessage(content=f"You are a drone security analyst.\n\nSESSION CONTEXT:\n{session_context.to_agent_context()}"),
-                HumanMessage(content=enriched_input),
-            ]
-        })
-        
-        msg_content = result["messages"][-1].content
-        if isinstance(msg_content, list):
-            msg_text = "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in msg_content)
-        else:
-            msg_text = str(msg_content)
-        console.print(Panel(msg_text, border_style="green"))
+        if not all_rows:
+            console.print(Panel(
+                f"No events found matching '{question}' in today's session.",
+                border_style="yellow"
+            ))
+            continue
+
+        # Build a direct human-readable answer
+        lines = [f"Found {len(all_rows)} matching event(s):\n"]
+        for row in all_rows[:15]:  # cap at 15 results
+            objects = json.loads(row.get("objects_json", "[]"))
+            obj_str = ", ".join(
+                f"{o.get('color') or ''} {o.get('detail') or ''} {o.get('type','')}".strip()
+                for o in objects
+            ) or "no objects"
+            flags = json.loads(row.get("flags_json", "[]"))
+            flag_str = f" [{', '.join(flags)}]" if flags else ""
+            lines.append(
+                f"* Frame {row['frame_id']} | {row['timestamp']} | "
+                f"{row['location_label']} | {obj_str}{flag_str}"
+            )
+            if row.get("activity"):
+                lines.append(f"  -> {row['activity']}")
+
+        console.print(Panel("\n".join(lines), border_style="green"))
 
 
 def main():

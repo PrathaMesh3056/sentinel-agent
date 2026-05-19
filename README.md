@@ -122,6 +122,18 @@ uv run pytest tests/ -v
 # Expected: 16 passed
 ```
 
+### Test coverage
+
+| Test file | Tests | What is validated |
+|---|---|---|
+| test_simulator.py | 5 | 25 frames generated, frame IDs match telemetry, descriptions present, location labels valid |
+| test_alerts.py | 5 | Loitering → HIGH, midnight → CRITICAL, unknown individual → CRITICAL, repeated vehicle → MEDIUM, location in alert message |
+| test_storage.py | 3 | Event saved and retrieved from SQLite, location query returns results, no false positives on empty search |
+| test_video_processor.py | 3 | Frame base64 encoding valid, missing video file handled gracefully, location label cycling correct |
+
+All tests run offline — no API calls are made during the test suite.
+Alert engine and storage layer are tested with fixture data defined in `tests/conftest.py`.
+
 ---
 
 ## Sample Output

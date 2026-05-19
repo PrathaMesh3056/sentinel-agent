@@ -21,7 +21,7 @@
 
 ## 1. System Architecture
 
-![Architecture Diagram](architecture_diagram.png)
+![Architecture Diagram](architecture_diagram_updated.png)
 
 
 The assignment asks for a drone-based security monitoring system that can:
@@ -62,7 +62,7 @@ vision/
   object_extractor.py      → Gemini API call, JSON parse, flag augmentation
 
 agent/
-  agent.py                 → LangGraph ReAct agent (Gemini 3.1 Flash Lite)
+  agent.py                 → LangChain ReAct agent (Gemini 3.1 Flash Lite)
   context_manager.py       → Rolling window of last 5 frames
   tools.py                 → 4 tools the agent can call
 
@@ -78,13 +78,23 @@ main.py                    → Orchestrates the pipeline, runs Q&A mode
 
 The data flow per frame:
 
-1. `video_simulator` yields a raw sensor tag (`"individual approaching, face hidden"`)
-2. `object_extractor` sends it to Gemini with a prompt that tells the model it is seeing a raw sensor hint, not a full description
-3. Gemini returns structured JSON — object type, inferred detail, activity sentence, concern level, flags
-4. `main.py` passes the analysis to the `SessionContext` to update rolling state
-5. If any objects or flags are present, the LangGraph agent is invoked
-6. The agent calls `log_security_event` (writes to SQLite, evaluates alerts) and `check_alert_rules` if flags are set
+**Video mode (real MP4):**
+1. OpenCV extracts 15 evenly spaced frames from the MP4 file
+2. Each frame is base64-encoded and sent to Groq Llama 4 Scout (vision model)
+3. Llama 4 Scout analyses the actual pixels and returns structured JSON —
+   object type, color, detail, activity sentence, concern level, flags
+4. `main.py` passes the FrameAnalysis to SessionContext to update rolling state
+5. If objects or flags are present, the LangChain agent is invoked
+6. The agent calls `log_security_event` (writes to SQLite, evaluates alerts)
+   and `check_alert_rules` if flags are set
 7. Fired alerts are appended to `outputs/alert_log.json`
+
+**Text simulation mode (fallback):**
+1. `video_simulator` yields a raw sensor tag ("person standing still, not moving")
+2. `object_extractor` sends it to Gemini 3.1 Flash Lite with a prompt that
+   instructs the model to treat it as a minimal sensor hint and generate
+   full analysis from scratch
+3. Steps 4–7 are identical to video mode
 
 ---
 
@@ -131,7 +141,7 @@ This works for a fixed, linear sequence. The problem is that the agent's behavio
 
 A ReAct agent handles all of these cases with the same code. The model reads the task, decides which tools to call and in what order, and executes them. A simple chain would require separate conditional logic for each case, which gets messy quickly.
 
-LangChain's `create_react_agent` (prebuilt) was used rather than LangChain's now-deprecated `AgentExecutor`. LangChain is the current standard for agentic loops in the LangChain ecosystem.
+LangChain's `create_react_agent` was used with `AgentExecutor` for the ReAct loop, giving the agent full control over which tools to call per frame.
 
 ---
 
@@ -284,3 +294,14 @@ uv sync
 uv run pytest tests/ -v      # 13 passed
 uv run python src/main.py    # full session + Q&A mode
 ```
+
+## 10. Demo Video
+
+Screen recording of the full agent run including:
+- Real video frame extraction and Groq Llama 4 Scout vision analysis
+- Frame-by-frame agent processing with tool calls visible
+- Alert table at session end
+- Q&A mode demonstrating "white car" and location queries
+
+Video link: [TO BE ADDED BEFORE SUBMISSION]
+*(Google Drive, view access enabled for anyone with the link)*

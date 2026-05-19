@@ -17,7 +17,7 @@ Real MP4 Video (drone/CCTV footage)
   ↓ Llama 4 Scout analyses actual pixels → structured JSON
     (object type, color, detail, activity, flags, concern level)
         ↓
-  Gemini 3.1 Flash Lite — LangGraph ReAct Agent
+  Gemini 3.1 Flash Lite — LangChain ReAct Agent
   reasons about each frame, calls tools:
     → log_security_event   (writes to SQLite)
     → check_alert_rules    (fires alerts if rules met)
@@ -30,7 +30,7 @@ Real MP4 Video (drone/CCTV footage)
   Outputs: event_log.json, alert_log.json, daily_summary.txt
         ↓
   Interactive Q&A mode — ask natural language questions
-  about what happened during the patrol
+  about what happened during the patrol (Gemini provides context-aware answers)
 ```
 
 **Fallback:** If no MP4 is provided, the system falls back to text simulation
@@ -51,7 +51,7 @@ src/
 │   ├── object_extractor.py    ← Gemini: raw tag → structured analysis (fallback)
 │   └── video_processor.py     ← OpenCV + Groq Llama 4 Scout vision (video mode)
 ├── agent/
-│   ├── agent.py               ← LangGraph ReAct agent (Gemini 3.1 Flash Lite)
+│   ├── agent.py               ← LangChain ReAct agent (Gemini 3.1 Flash Lite)
 │   ├── context_manager.py     ← Rolling session memory (last 5 frames)
 │   └── tools.py               ← 4 agent tools: log, alert, query, summarize
 ├── storage/
@@ -164,13 +164,10 @@ Alert engine and storage layer are tested with fixture data defined in `tests/co
 
 **Q&A query:**
 ```
-Your question: white car
-→ Found 13 matching events:
-  Frame 0 | 23:00 | main gate    | white vehicle parked in designated spot
-  Frame 1 | 23:28 | garage       | white sedan, white hatchback
-  Frame 2 | 23:56 | parking lot  | white sedan, white sedan
-  Frame 5 | 23:30 | main gate    | white commercial utility van
-  ...
+Your question: number of white cars at midnight
+╭─────────────────────────────────────────────────── Agent Answer ────────────────────────────────────────────────────╮
+│ At midnight (23:56), there were 2 white vehicles (sedans) detected in the parking lot.                              │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
 ---
@@ -227,7 +224,7 @@ and Q&A since vision is handled separately by Groq.
 Zero external dependencies. Built into Python's sqlite3. Direct LIKE queries
 on objects_json handle color/type searches reliably without embedding overhead.
 
-**Why LangGraph ReAct over a simple chain?**
+**Why LangChain ReAct over a simple chain?**
 Agent adapts per frame — skips empty frames, calls multiple tools on complex
 frames, switches to Q&A mode. A fixed chain can't handle this variability.
 

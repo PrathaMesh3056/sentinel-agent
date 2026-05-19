@@ -64,7 +64,7 @@ vision/
   object_extractor.py      → Gemini API call, JSON parse, flag augmentation
 
 agent/
-  agent.py                 → LangChain ReAct agent (Gemini 3.1 Flash Lite)
+  agent.py                 → LangChain ReAct agent (gemini-3.1-flash-lite)
   context_manager.py       → Rolling window of last 5 frames
   tools.py                 → 4 tools the agent can call
 
@@ -82,8 +82,8 @@ The data flow per frame:
 
 **Video mode (real MP4):**
 1. OpenCV extracts 15 evenly spaced frames from the MP4 file
-2. Each frame is base64-encoded and sent to Groq Llama 4 Scout (vision model)
-3. Llama 4 Scout analyses the actual pixels and returns structured JSON —
+2. Each frame is base64-encoded and sent to meta-llama/llama-4-scout-17b-16e-instruct (vision model)
+3. meta-llama/llama-4-scout-17b-16e-instruct analyses the actual pixels and returns structured JSON —
    object type, color, detail, activity sentence, concern level, flags
 4. `main.py` passes the FrameAnalysis to SessionContext to update rolling state
 5. If objects or flags are present, the LangChain agent is invoked
@@ -93,7 +93,7 @@ The data flow per frame:
 
 **Text simulation mode (fallback):**
 1. `video_simulator` yields a raw sensor tag ("person standing still, not moving")
-2. `object_extractor` sends it to Gemini 3.1 Flash Lite with a prompt that
+2. `object_extractor` sends it to gemini-3.1-flash-lite with a prompt that
    instructs the model to treat it as a minimal sensor hint and generate
    full analysis from scratch
 3. Steps 4–7 are identical to video mode
@@ -102,14 +102,14 @@ The data flow per frame:
 
 ## 3. Key Design Decisions
 
-### 3.1 Gemini 3.1 Flash Lite instead of BLIP-2
+### 3.1 gemini-3.1-flash-lite instead of BLIP-2
 
 BLIP-2 is a compelling choice for a production system with real video frames — it runs locally, requires no API key, and can process actual image data. For this prototype, it has a deal-breaking constraint: it requires a CUDA-capable GPU. This project needs to run on any developer machine, including CPU-only Windows laptops.
 
-The initial design used GPT-4o-mini (OpenAI). That was changed to Gemini 3.1 Flash Lite for two reasons:
+The initial design used GPT-4o-mini (OpenAI). That was changed to gemini-3.1-flash-lite for two reasons:
 
-1. **Free tier headroom.** A 25-frame session with agent calls generates roughly 50–75 API requests. GPT-4o-mini requires a paid plan. Gemini 3.1 Flash Lite provides 500 requests per day on the free tier — more than enough.
-2. **Structured JSON output.** Both models handle JSON generation reliably. Gemini 3.1 Flash Lite's outputs were accurate and did not require significant prompt engineering beyond the base schema instruction.
+1. **Free tier headroom.** A 25-frame session with agent calls generates roughly 50–75 API requests. GPT-4o-mini requires a paid plan. gemini-3.1-flash-lite provides 500 requests per day on the free tier — more than enough.
+2. **Structured JSON output.** Both models handle JSON generation reliably. gemini-3.1-flash-lite's outputs were accurate and did not require significant prompt engineering beyond the base schema instruction.
 
 In a production system with real RTSP video streams, the right path is: OpenCV frame extraction → YOLO/SAM for detection → a VLM (Gemini Vision or BLIP-2) for scene understanding. This prototype demonstrates the reasoning and alert pipeline; the vision layer is intentionally abstracted.
 
@@ -152,8 +152,8 @@ LangChain's ReAct agent pattern was used (via `langgraph.prebuilt.create_react_a
 | Tool | How it was used |
 |---|---|
 | Claude (Anthropic) | Architecture design, all code generation, prompt engineering, debugging, this report |
-| Groq Llama 4 Scout | Vision model — analyses real video frames, extracts object colors and types |
-| Gemini 3.1 Flash Lite | Agent reasoning, text simulation fallback, Q&A |
+| meta-llama/llama-4-scout-17b-16e-instruct | Vision model — analyses real video frames, extracts object colors and types |
+| gemini-3.1-flash-lite | Agent reasoning, text simulation fallback, Q&A |
 | Google AI Studio | API key generation, rate limit monitoring |
 
 Claude wrote all the code in this project. I directed the architecture decisions, reviewed every file, debugged errors as they appeared (LangChain version changes, deprecated Google SDK, rate limit model selection), and iterated the design based on actual run output.
@@ -305,10 +305,10 @@ uv run python src/main.py --qa  # Q&A only (uses events from previous run)
 ## 10. Demo Video
 
 Screen recording of the full agent run including:
-- Real video frame extraction and Groq Llama 4 Scout vision analysis
+- Real video frame extraction and meta-llama/llama-4-scout-17b-16e-instruct vision analysis
 - Frame-by-frame agent processing with tool calls visible
 - Alert table at session end
 - Q&A mode demonstrating "white car" and location queries
 
-Video link: [TO BE ADDED BEFORE SUBMISSION]
+Video link: 
 *(Google Drive, view access enabled for anyone with the link)*

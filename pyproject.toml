@@ -20,6 +20,10 @@ dependencies = [
     "opencv-python>=4.13.0.92",
     "groq>=1.2.0",
     "pillow>=12.2.0",
+    "weasyprint>=68.1",
+    "markdown2>=2.5.5",
+    "pdfkit>=1.0.0",
+    "reportlab>=4.5.1",
 ]
 
 [tool.hatch.build.targets.wheel]

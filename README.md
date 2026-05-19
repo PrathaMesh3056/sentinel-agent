@@ -13,11 +13,11 @@ Built for the FlytBase AI Engineer Assignment.
 ```
 Real MP4 Video (drone/CCTV footage)
   ↓ OpenCV extracts 15 evenly spaced frames
-  ↓ Each frame → Groq Llama 4 Scout (vision model)
-  ↓ Llama 4 Scout analyses actual pixels → structured JSON
+  ↓ Each frame → meta-llama/llama-4-scout-17b-16e-instruct (vision model)
+  ↓ meta-llama/llama-4-scout-17b-16e-instruct analyses actual pixels → structured JSON
     (object type, color, detail, activity, flags, concern level)
         ↓
-  Gemini 3.1 Flash Lite — LangChain ReAct Agent
+  gemini-3.1-flash-lite — LangChain ReAct Agent
   reasons about each frame, calls tools:
     → log_security_event   (writes to SQLite)
     → check_alert_rules    (fires alerts if rules met)
@@ -49,9 +49,9 @@ src/
 │   └── video_simulator.py     ← 25-frame raw sensor tags (fallback mode)
 ├── vision/
 │   ├── object_extractor.py    ← Gemini: raw tag → structured analysis (fallback)
-│   └── video_processor.py     ← OpenCV + Groq Llama 4 Scout vision (video mode)
+│   └── video_processor.py     ← OpenCV + meta-llama/llama-4-scout-17b-16e-instruct vision (video mode)
 ├── agent/
-│   ├── agent.py               ← LangChain ReAct agent (Gemini 3.1 Flash Lite)
+│   ├── agent.py               ← LangChain ReAct agent (gemini-3.1-flash-lite)
 │   ├── context_manager.py     ← Rolling session memory (last 5 frames)
 │   └── tools.py               ← 4 agent tools: log, alert, query, summarize
 ├── storage/
@@ -85,8 +85,8 @@ cp .env.example .env
 
 Edit `.env` and add your keys:
 ```
-GEMINI_API_KEY=your-gemini-key-here
-GROQ_API_KEY=your-groq-key-here
+GEMINI_API_KEY=<VALID_GEMINI_KEY>
+GROQ_API_KEY=<VALID_GROQ_KEY>
 USE_VIDEO=false
 VIDEO_PATH=data/security_footage.mp4
 ```
@@ -138,7 +138,7 @@ Alert engine and storage layer are tested with fixture data defined in `tests/co
 
 ## Sample Output
 
-**Vision analysis — Groq Llama 4 Scout sees actual video frame:**
+**Vision analysis — meta-llama/llama-4-scout-17b-16e-instruct sees actual video frame:**
 ```json
 {
   "frame_id": 1,
@@ -189,8 +189,8 @@ Your question: number of white cars at midnight
 
 | Mode | Vision model | When used |
 |---|---|---|
-| Video mode | Groq Llama 4 Scout (real image analysis) | USE_VIDEO=true + MP4 present |
-| Text simulation | Gemini 3.1 Flash Lite (text inference) | USE_VIDEO=false or no MP4 |
+| Video mode | meta-llama/llama-4-scout-17b-16e-instruct (real image analysis) | USE_VIDEO=true + MP4 present |
+| Text simulation | gemini-3.1-flash-lite (text inference) | USE_VIDEO=false or no MP4 |
 
 Both modes produce identical `FrameAnalysis` objects — the agent, alerts,
 and storage layer are unaware of which mode is running.
@@ -202,8 +202,8 @@ and storage layer are unaware of which mode is running.
 | Tool | Role |
 |---|---|
 | Claude | Architecture, all code generation, prompt engineering, debugging |
-| Groq Llama 4 Scout | Vision — analyses real video frames, extracts objects + colors |
-| Gemini 3.1 Flash Lite | Agent reasoning, text simulation, Q&A |
+| meta-llama/llama-4-scout-17b-16e-instruct | Vision — analyses real video frames, extracts objects + colors |
+| gemini-3.1-flash-lite | Agent reasoning, text simulation, Q&A |
 | LangChain | ReAct agent framework |
 | SQLite FTS5 | Frame indexing and natural language querying |
 
@@ -211,12 +211,12 @@ and storage layer are unaware of which mode is running.
 
 ## Design Decisions
 
-**Why Groq Llama 4 Scout for vision?**
+**Why meta-llama/llama-4-scout-17b-16e-instruct for vision?**
 Free tier with 14,400 RPD. Supports real image input via base64. Replaced the
 deprecated LLaVA model. Produces accurate color and object detection from
 top-down drone/CCTV angles.
 
-**Why Gemini 3.1 Flash Lite for agent reasoning?**
+**Why gemini-3.1-flash-lite for agent reasoning?**
 500 RPD free tier. Text-only but sufficient for agent reasoning, tool calling,
 and Q&A since vision is handled separately by Groq.
 

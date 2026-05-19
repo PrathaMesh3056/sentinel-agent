@@ -17,7 +17,7 @@ Real MP4 Video (drone/CCTV footage)
   ↓ Llama 4 Scout analyses actual pixels → structured JSON
     (object type, color, detail, activity, flags, concern level)
         ↓
-  Gemini 3.1 Flash Lite — LangChain ReAct Agent
+  Gemini 3.1 Flash Lite — LangGraph ReAct Agent
   reasons about each frame, calls tools:
     → log_security_event   (writes to SQLite)
     → check_alert_rules    (fires alerts if rules met)

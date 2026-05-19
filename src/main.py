@@ -59,6 +59,8 @@ def qa_mode(session_context: SessionContext):
     """Interactive Q&A about the session."""
     from agent.agent import build_agent
     from langchain_core.messages import SystemMessage, HumanMessage
+    from storage.frame_index import query_natural, format_results
+
     agent = build_agent(session_context)
 
     console.print(Panel(
@@ -73,12 +75,29 @@ def qa_mode(session_context: SessionContext):
         if not question:
             continue
 
+        # Pre-fetch relevant events and inject into the question
+        # so the agent has real data to answer from
+        rows = query_natural(question)
+        if not rows:
+            rows = query_natural(question.split()[0] if question.split() else question)
+
+        context_data = format_results(rows) if rows else "No matching events found in index."
+
+        enriched_input = (
+            f"The user asks: '{question}'\n\n"
+            f"Here are the relevant events from the database that match this query:\n"
+            f"{context_data}\n\n"
+            f"Answer the user's question based on these events. "
+            f"If the events show nothing relevant, say so honestly and suggest what was detected instead."
+        )
+
         result = agent.invoke({
             "messages": [
-                SystemMessage(content=f"You are a drone security analyst. Use the query_events tool to answer questions about today's session.\n\nSESSION CONTEXT:\n{session_context.to_agent_context()}"),
-                HumanMessage(content=f"Answer this question using the query_events tool: {question}"),
+                SystemMessage(content=f"You are a drone security analyst.\n\nSESSION CONTEXT:\n{session_context.to_agent_context()}"),
+                HumanMessage(content=enriched_input),
             ]
         })
+        
         msg_content = result["messages"][-1].content
         if isinstance(msg_content, list):
             msg_text = "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in msg_content)

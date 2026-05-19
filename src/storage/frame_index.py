@@ -9,13 +9,14 @@ from storage.event_store import get_db, DB_PATH
 
 def query_by_object(object_keyword: str, db_path: str = DB_PATH) -> list[dict]:
     """Find all frames containing a specific object type or color."""
+    search = f"%{object_keyword.lower()}%"
     with get_db(db_path) as conn:
         rows = conn.execute("""
-            SELECT e.* FROM events e
-            JOIN frame_fts f ON e.frame_id = f.frame_id
-            WHERE frame_fts MATCH ?
-            ORDER BY e.timestamp
-        """, (object_keyword,)).fetchall()
+            SELECT * FROM events
+            WHERE LOWER(objects_json) LIKE ?
+               OR LOWER(activity) LIKE ?
+            ORDER BY timestamp
+        """, (search, search)).fetchall()
         return [dict(row) for row in rows]
 
 
@@ -50,24 +51,19 @@ def query_by_location(location: str, db_path: str = DB_PATH) -> list[dict]:
 
 
 def query_natural(text: str, db_path: str = DB_PATH) -> list[dict]:
-    """Full-text search across all frame content."""
+    """Search across all frame content using LIKE on all text columns."""
+    search = f"%{text.lower()}%"
     with get_db(db_path) as conn:
-        try:
-            rows = conn.execute("""
-                SELECT e.* FROM events e
-                JOIN frame_fts f ON e.frame_id = f.frame_id
-                WHERE frame_fts MATCH ?
-                ORDER BY e.timestamp
-            """, (text,)).fetchall()
-            return [dict(row) for row in rows]
-        except sqlite3.OperationalError:
-            # Fallback to LIKE if FTS fails
-            rows = conn.execute("""
-                SELECT * FROM events
-                WHERE raw_description LIKE ? OR activity LIKE ?
-                ORDER BY timestamp
-            """, (f"%{text}%", f"%{text}%")).fetchall()
-            return [dict(row) for row in rows]
+        rows = conn.execute("""
+            SELECT * FROM events
+            WHERE LOWER(objects_json) LIKE ?
+               OR LOWER(activity) LIKE ?
+               OR LOWER(raw_description) LIKE ?
+               OR LOWER(location_label) LIKE ?
+               OR LOWER(flags_json) LIKE ?
+            ORDER BY timestamp
+        """, (search, search, search, search, search)).fetchall()
+        return [dict(row) for row in rows]
 
 
 def format_results(rows: list[dict]) -> str:

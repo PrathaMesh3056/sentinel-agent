@@ -5,6 +5,8 @@
 **Date:** May 2026
 **Repository:** `https://github.com/PrathaMesh3056/sentinel-agent.git` *(private — assignments@flytbase.com added as contributor)*
 
+> **Note:** The formatted PDF version of this report is submitted separately as `docs/Drone_Security_Analyst_Report.pdf` and is the primary submission document. This markdown file mirrors its content for in-repo reference.
+
 ---
 
 ## 0. Feature Specification

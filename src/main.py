@@ -113,8 +113,11 @@ def qa_mode(session_context: SessionContext):
             ))
             continue
 
-        # Build a direct human-readable answer
-        lines = [f"Found {len(all_rows)} matching event(s):\n"]
+        # Build a direct human-readable answer using the LLM
+        from langchain_google_genai import ChatGoogleGenerativeAI
+        from langchain_core.messages import SystemMessage, HumanMessage
+        
+        context_lines = []
         for row in all_rows[:15]:  # cap at 15 results
             objects = json.loads(row.get("objects_json", "[]"))
             obj_str = ", ".join(
@@ -123,14 +126,40 @@ def qa_mode(session_context: SessionContext):
             ) or "no objects"
             flags = json.loads(row.get("flags_json", "[]"))
             flag_str = f" [{', '.join(flags)}]" if flags else ""
-            lines.append(
-                f"* Frame {row['frame_id']} | {row['timestamp']} | "
-                f"{row['location_label']} | {obj_str}{flag_str}"
+            context_lines.append(
+                f"Frame {row['frame_id']} | Time: {row['timestamp']} | "
+                f"Location: {row['location_label']} | Objects: {obj_str}{flag_str} | Activity: {row.get('activity', '')}"
             )
-            if row.get("activity"):
-                lines.append(f"  -> {row['activity']}")
 
-        console.print(Panel("\n".join(lines), border_style="green"))
+        context_str = "\n".join(context_lines)
+        
+        llm = ChatGoogleGenerativeAI(
+            model="gemini-3.1-flash-lite",
+            temperature=0,
+            max_retries=2,
+        )
+        
+        prompt = (
+            f"You are a Drone Security Analyst answering a property owner's question about today's patrol.\n"
+            f"User Question: '{question}'\n\n"
+            f"Based ONLY on the following retrieved database events, provide a direct, helpful, and concise answer. "
+            f"If the question asks for a count (e.g., 'how many', 'number of'), make sure to actually count them and state the final number. "
+            f"If the events do not contain the answer, say you don't have that information.\n\n"
+            f"Retrieved Events:\n{context_str}"
+        )
+
+        try:
+            response = llm.invoke([HumanMessage(content=prompt)])
+            
+            # Print the context panel (hidden by default, but useful for debugging)
+            # console.print(Panel(context_str, title=f"Found {len(all_rows)} matching event(s)", border_style="dim"))
+            
+            # Print the agent's answer
+            console.print(Panel(response.content, title="Agent Answer", border_style="cyan"))
+        except Exception as e:
+            console.print(f"[red]Error calling QA Agent: {e}[/red]")
+            # Fallback to just printing the rows
+            console.print(Panel(context_str, title=f"Found {len(all_rows)} matching event(s) (Fallback)", border_style="green"))
 
 
 def main():

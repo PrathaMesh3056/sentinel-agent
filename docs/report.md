@@ -310,5 +310,4 @@ Screen recording of the full agent run including:
 - Alert table at session end
 - Q&A mode demonstrating "white car" and location queries
 
-Video link: 
-*(Google Drive, view access enabled for anyone with the link)*
+

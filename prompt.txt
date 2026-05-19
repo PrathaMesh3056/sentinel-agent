@@ -1,2 +1,0 @@
-"A highly detailed, professional system architecture diagram for a \"Sentinel — Drone Security Analyst Agent\". Dark background (#0a0f1e). Landscape format, very wide.\n\nTOP ROW — Two input sources side by side:\n[LEFT] Box labeled \"REAL VIDEO MODE\"
-<truncated 2687 bytes>

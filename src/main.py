@@ -75,6 +75,23 @@ def qa_mode(session_context: SessionContext):
         all_rows = []
         seen_ids = set()
 
+        # Detect time-based questions and add time range search
+        import re
+        time_keywords = {
+            "midnight": ("00:00", "03:59"),
+            "after midnight": ("00:00", "03:59"),
+            "night": ("22:00", "05:59"),
+            "morning": ("05:00", "09:00"),
+            "evening": ("18:00", "22:00"),
+        }
+        for keyword, (start, end) in time_keywords.items():
+            if keyword in question.lower():
+                from storage.frame_index import query_by_time_range
+                for row in query_by_time_range(start, end):
+                    if row["id"] not in seen_ids:
+                        all_rows.append(row)
+                        seen_ids.add(row["id"])
+
         # Search with full question
         for row in query_natural(question):
             if row["id"] not in seen_ids:
@@ -123,6 +140,9 @@ def main():
 
     # Init DB
     init_db()
+    existing_count = len(get_all_events())
+    if existing_count > 0:
+        console.print(f"[dim]Database has {existing_count} events from previous sessions[/dim]")
 
     # Init session context
     session_context = SessionContext(window_size=5)

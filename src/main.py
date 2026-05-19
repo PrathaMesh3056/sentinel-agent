@@ -151,11 +151,14 @@ def qa_mode(session_context: SessionContext):
         try:
             response = llm.invoke([HumanMessage(content=prompt)])
             
-            # Print the context panel (hidden by default, but useful for debugging)
-            # console.print(Panel(context_str, title=f"Found {len(all_rows)} matching event(s)", border_style="dim"))
+            msg_content = response.content
+            if isinstance(msg_content, list):
+                msg_text = "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in msg_content)
+            else:
+                msg_text = str(msg_content)
             
             # Print the agent's answer
-            console.print(Panel(response.content, title="Agent Answer", border_style="cyan"))
+            console.print(Panel(msg_text, title="Agent Answer", border_style="cyan"))
         except Exception as e:
             console.print(f"[red]Error calling QA Agent: {e}[/red]")
             # Fallback to just printing the rows

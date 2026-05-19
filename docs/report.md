@@ -242,14 +242,16 @@ The agent called `query_events` with `query_type="natural"` and returned the fra
 ## 6. Test Suite
 
 ```
-13 tests — 13 passed — 0 failures
+16 tests — 16 passed — 0 failures
 
-tests/test_simulator.py    5 tests   frame count, ID matching, field validation
-tests/test_alerts.py       5 tests   loitering trigger, midnight intrusion,
-                                     unknown individual, repeated vehicle,
-                                     location in alert message
-tests/test_storage.py      3 tests   save + retrieve, query by location,
-                                     empty result for no match
+tests/test_simulator.py      5 tests   frame count, ID matching, field validation
+tests/test_alerts.py         5 tests   loitering trigger, midnight intrusion,
+                                       unknown individual, repeated vehicle,
+                                       location in alert message
+tests/test_storage.py        3 tests   save + retrieve, query by location,
+                                       empty result for no match
+tests/test_video_processor.py 3 tests  base64 encoding valid, missing video handled,
+                                       location label cycling correct
 ```
 
 Tests do not call any LLM API. The alert engine and storage layer are fully testable offline with fixture data defined in `conftest.py`.
@@ -277,13 +279,15 @@ Tests do not call any LLM API. The alert engine and storage layer are fully test
 ## 8. Repository Structure Summary
 
 ```
-FlytBase/
+sentinel-agent/
 ├── src/                   Application code
-├── tests/                 13 pytest tests
+├── tests/                 16 pytest tests
+├── data/                  Place security_footage.mp4 here
 ├── outputs/               Runtime-generated (events.db, alert_log.json, etc.)
 ├── docs/
-│   └── report.md          This document
-├── .env                   GEMINI_API_KEY (not committed)
+│   ├── report.md                       This document
+│   ├── Drone_Security_Analyst_Report.pdf  Primary PDF submission
+│   └── architecture_diagram_updated.png   System architecture diagram
 ├── .env.example           Key template
 ├── pyproject.toml         uv dependencies
 └── README.md              Setup and run instructions
@@ -295,6 +299,7 @@ uv sync
 # Add GEMINI_API_KEY to .env
 uv run pytest tests/ -v      # 13 passed
 uv run python src/main.py    # full session + Q&A mode
+uv run python src/main.py --qa  # Q&A only (uses events from previous run)
 ```
 
 ## 10. Demo Video
